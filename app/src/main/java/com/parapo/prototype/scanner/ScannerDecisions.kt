@@ -123,26 +123,45 @@ class SingleSignTarget {
         return selectedId!!
     }
 
+    // A handheld camera shifts a wide, thin sign box between ~2 fps frames, so a missing or moved box is tolerated for up to
+    // MAX_MISSES frames (no box is returned, so nothing is read from a stale region). Two competing boxes still clear at once.
     fun associate(boxes: List<SignBox>): SignBox? {
         val previous = selectedBox ?: return null
-        if (boxes.isEmpty()) return null.also { clear() }
         val ranked = boxes.map { it to intersectionOverUnion(previous, it) }.sortedByDescending { it.second }
-        if (ranked.first().second < MIN_ASSOCIATION_IOU ||
-            (ranked.size > 1 && (ranked[0].second - ranked[1].second < AMBIGUITY_MARGIN ||
-                ranked.drop(1).any { intersectionOverUnion(ranked[0].first, it.first) > 0f }))
+        val candidates = ranked.filter { it.second >= MIN_ASSOCIATION_IOU || isNearby(previous, it.first) }
+        if (candidates.isEmpty()) {
+            if (++misses > MAX_MISSES) clear()
+            return null
+        }
+        val best = candidates.first()
+        if (ranked.size > 1 && (best.second - ranked.first { it.first != best.first }.second < AMBIGUITY_MARGIN ||
+                ranked.filter { it.first != best.first }.any { intersectionOverUnion(best.first, it.first) > 0f })
         ) return null.also { clear() }
-        selectedBox = ranked.first().first
+        misses = 0
+        selectedBox = best.first
         return selectedBox
     }
 
     fun clear() {
         selectedId = null
         selectedBox = null
+        misses = 0
     }
+
+    // Same-size box whose center is still within half a box of the previous one.
+    private fun isNearby(previous: SignBox, box: SignBox): Boolean {
+        val ratio = if (previous.area > 0f) box.area / previous.area else return false
+        val dx = kotlin.math.abs((box.left + box.right) / 2f - (previous.left + previous.right) / 2f)
+        val dy = kotlin.math.abs((box.top + box.bottom) / 2f - (previous.top + previous.bottom) / 2f)
+        return ratio in 0.33f..3f && dx <= previous.width * 0.75f && dy <= previous.height * 1.0f
+    }
+
+    private var misses = 0
 
     private companion object {
         const val MIN_ASSOCIATION_IOU = 0.2f
         const val AMBIGUITY_MARGIN = 0.08f
+        const val MAX_MISSES = 3
     }
 }
 
@@ -358,10 +377,11 @@ object ScannerDecisions {
 }
 
 data class ScannerSettings(
-    val version: String = "scanner-v1",
+    val version: String = "scanner-v2",
     val agreementObservations: Int = 2,
-    val agreementWindowMs: Long = 1_000,
-    val freshnessMs: Long = 1_000,
+    // A detect-plus-OCR cycle takes about a second on the phone, so 1 s windows could never agree or stay visible.
+    val agreementWindowMs: Long = 3_000,
+    val freshnessMs: Long = 3_000,
 )
 
 class TemporalDecisionTracker(private val settings: ScannerSettings = ScannerSettings()) {

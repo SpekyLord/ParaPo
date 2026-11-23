@@ -195,6 +195,11 @@ class ScannerDecisionsTest {
         val id = target.select(first)
         assertEquals(SignBox(12f, 10f, 102f, 80f), target.associate(listOf(SignBox(12f, 10f, 102f, 80f))))
         assertEquals(id, target.selectedId)
+        // A few missed frames are tolerated (nothing is returned, so nothing is read), then the target is lost.
+        repeat(3) {
+            assertNull(target.associate(emptyList()))
+            assertEquals(id, target.selectedId)
+        }
         assertNull(target.associate(emptyList()))
         assertNull(target.selectedId)
 
@@ -248,8 +253,36 @@ class ScannerDecisionsTest {
         assertEquals(first.single().box, last.single().box)
     }
 
-    @Test fun oldSessionTargetAndJourneyResultsAreRejectedAndFreshnessExpiresWithoutFrames() {
+    @Test fun handheldShiftOfAThinSignKeepsTheTargetAndAMissedFrameDoesNot() {
+        val target = SingleSignTarget()
+        val id = target.select(SignBox(100f, 100f, 400f, 140f))      // wide, thin sign
+        // Camera sways half a sign-height: overlap drops below 0.2 IoU but it is clearly the same sign.
+        val shifted = SignBox(130f, 125f, 430f, 165f)
+        assertTrue(intersectionOverUnion(SignBox(100f, 100f, 400f, 140f), shifted) < 0.5f)
+        assertEquals(shifted, target.associate(listOf(shifted)))
+        assertEquals(id, target.selectedId)
+        // A frame with no box, then the sign is back: still the same target.
+        assertNull(target.associate(emptyList()))
+        assertEquals(shifted, target.associate(listOf(shifted)))
+        assertEquals(id, target.selectedId)
+        // A different, far-away box is not the same sign.
+        assertNull(target.associate(listOf(SignBox(700f, 400f, 1000f, 440f))))
+        assertEquals(id, target.selectedId) // counted as a miss, not an instant loss
+    }
+
+    @Test fun readingsSlowerThanOneSecondStillAgreeAndStayVisibleForThreeSeconds() {
         val tracker = TemporalDecisionTracker()
+        val decision = ScannerDecision(DecisionKind.CONFIRM_DIRECTION, "R3", "Route 3")
+        val session = tracker.beginSession("trip")
+        tracker.selectTarget("target")
+        assertFalse(tracker.observe(session, "trip", "target", 1_000, decision))
+        assertTrue(tracker.observe(session, "trip", "target", 2_400, decision)) // 1.4 s apart: a normal detect+OCR cycle
+        assertEquals(decision, tracker.current(5_400))
+        assertNull(tracker.current(5_401))
+    }
+
+    @Test fun oldSessionTargetAndJourneyResultsAreRejectedAndFreshnessExpiresWithoutFrames() {
+        val tracker = TemporalDecisionTracker(ScannerSettings(agreementWindowMs = 1_000, freshnessMs = 1_000))
         val decision = ScannerDecision(DecisionKind.MATCH, "R3", "Route 3", "r3-to-wvsu", "Jaro to WVSU", DirectionSource.SIGN)
         val oldSession = tracker.beginSession("trip-A")
         tracker.selectTarget("target-1")
@@ -267,7 +300,7 @@ class ScannerDecisionsTest {
     }
 
     @Test fun stableEvidenceRefreshesFromLatestFrameAndRequiresNewAgreementAfterExpiry() {
-        val tracker = TemporalDecisionTracker()
+        val tracker = TemporalDecisionTracker(ScannerSettings(agreementWindowMs = 1_000, freshnessMs = 1_000))
         val decision = ScannerDecision(DecisionKind.MATCH, "R3", "Route 3", "r3-to-wvsu", "Jaro to WVSU", DirectionSource.SIGN)
         val session = tracker.beginSession("trip")
         tracker.selectTarget("target")

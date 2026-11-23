@@ -96,13 +96,16 @@ class ScannerPipeline(
         if (boxes.isEmpty()) return null
         val centerX = width / 2f
         val centerY = height / 2f
+        // A sign the reticle sits on is the obvious pick; otherwise the nearest one within a looser centre zone.
+        boxes.filter { it.left <= centerX && centerX <= it.right && it.top <= centerY && centerY <= it.bottom }
+            .singleOrNull()?.let { return target.select(it) }
         val ranked = boxes.sortedBy { box ->
             val dx = (box.left + box.right) / 2f - centerX
             val dy = (box.top + box.bottom) / 2f - centerY
             dx * dx + dy * dy
         }
         val first = distanceSquared(ranked[0], centerX, centerY)
-        val centeredLimit = min(width, height) * 0.15f
+        val centeredLimit = min(width, height) * 0.30f
         if (first > centeredLimit * centeredLimit) return null
         if (ranked.size > 1) {
             val second = distanceSquared(ranked[1], centerX, centerY)
