@@ -75,6 +75,14 @@ class ScannerDecisionsTest {
     }
 
     // Exact phone OCR reads from the Garmino scanner test report (2026-11-23).
+    @Test fun badgeNumberGluedToTheFirstWordStillResolves() {
+        // Live phone read of the clear Route 3 side sign: the "03" badge came back as "3" stuck to UNGKA.
+        for (text in listOf("3UNGKA ILOILO CITY PROPER VIA CPU", "03UNGKA ILOILO CITY PROPER VIA CPU", "O3UNGKA ILOILO CITY PROPER VIA CPU")) {
+            assertEquals(text, RouteTextResolution.Found("R3"), ScannerDecisions.routeFromText(text, wordedCatalog))
+        }
+        assertEquals(RouteTextResolution.Unreadable, ScannerDecisions.routeFromText("03UNGKA", wordedCatalog)) // one word is not enough
+    }
+
     @Test fun phoneTestReportReads() {
         for (text in listOf("UROCPU LOLO CTY", "03 UNGKA ILOILO CITY PROPER VIA CPU FWG872 LTFRBDOVH O95LO CLUTAND i",
             "AUNGKA- LOILO GTY PROPERVIA CPU FVN 895 JARCPU")) {

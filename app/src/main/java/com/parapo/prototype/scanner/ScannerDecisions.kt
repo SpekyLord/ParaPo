@@ -334,7 +334,9 @@ object ScannerDecisions {
     // and purely alphabetic observed words, so codes like "03UNGKA" or "A03B" keep their conservative outcomes.
     // shortcut: plain edit distance over spaces-removed letters; upgrade if real OCR needs word-level scoring.
     private fun fuzzyRoutes(normalizedText: String, catalog: RouteCatalog): Set<String> {
-        val words = normalizedText.trim().split(" ").filter { it.isNotEmpty() }
+        // Digits glued to a word are OCR noise here ("3UNGKA" is the "03" badge plus UNGKA); a lone "03UNGKA" still
+        // cannot match a two-word alias, so it stays unreadable.
+        val words = normalizedText.trim().split(" ").map { it.filter(Char::isLetter) }.filter { it.isNotEmpty() }
         val windows = mutableSetOf<String>()
         for (start in words.indices) {
             for (end in start until minOf(words.size, start + 4)) {
