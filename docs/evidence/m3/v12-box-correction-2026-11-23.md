@@ -19,4 +19,4 @@ Boxes in 20 of 38 sample photos were manually corrected with `tools/sign-box-edi
 ## Limits
 - Corrected by the project owner only; no second annotator. Correcting boxes does not by itself show any model improves.
 - The 6 validation/test photos have been seen in earlier experiments, so they are not fresh independent evidence.
-- Earlier comparison results (`comparison-2026-11-23.md`) were scored against v11 boxes and are not comparable to v12 scores. The v12 rerun is in [comparison-v12-2026-11-23.md](comparison-v12-2026-11-23.md), and the larger 5-fold cross-validation is in [cv-v12-2026-11-23.md](cv-v12-2026-11-23.md).
+- Earlier comparison results (`comparison-2026-11-23.md`) were scored against v11 boxes and are not comparable to v12 scores. The v12 rerun is in [comparison-v12-2026-11-23.md](comparison-v12-2026-11-23.md), and the larger 5-fold cross-validation is in [cv-v12-2026-11-23.md](cv-v12-2026-11-23.md). Whether the corrections helped is tested in [ab-v11-v12-2026-11-23.md](ab-v11-v12-2026-11-23.md): no clear difference.
