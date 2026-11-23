@@ -43,6 +43,15 @@ fun toPreviewBox(box: SignBox, frameWidth: Int, frameHeight: Int, viewWidth: Int
     )
 }
 
+// Pixel rectangle (left, top, width, height) of a sign box plus context padding, clamped to the image; null if too small to show.
+fun paddedCropRect(box: SignBox, imageWidth: Int, imageHeight: Int, pad: Float = 0.15f): IntArray? {
+    val left = (box.left - box.width * pad).toInt().coerceIn(0, imageWidth)
+    val top = (box.top - box.height * pad).toInt().coerceIn(0, imageHeight)
+    val right = (box.right + box.width * pad).toInt().coerceIn(0, imageWidth)
+    val bottom = (box.bottom + box.height * pad).toInt().coerceIn(0, imageHeight)
+    return if (right - left < 8 || bottom - top < 8) null else intArrayOf(left, top, right - left, bottom - top)
+}
+
 fun intersectionOverUnion(a: SignBox, b: SignBox): Float {
     val overlap = max(0f, min(a.right, b.right) - max(a.left, b.left)) *
         max(0f, min(a.bottom, b.bottom) - max(a.top, b.top))

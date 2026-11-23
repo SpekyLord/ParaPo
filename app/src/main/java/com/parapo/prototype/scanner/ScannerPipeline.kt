@@ -117,6 +117,17 @@ class ScannerPipeline(
     @Synchronized
     fun clearTarget() = target.clear()
 
+    // Detector mode freezes on an accepted reading so the result stays readable; the target is kept for direction confirmation.
+    @Volatile private var detectionPaused = false
+
+    fun pauseDetection() { detectionPaused = true }
+
+    @Synchronized
+    fun resumeDetection() {
+        detectionPaused = false
+        target.clear()
+    }
+
     @Synchronized
     fun requestAlignedRead(region: SignBox): String {
         require(region.left >= 0f && region.top >= 0f && region.right <= 1f && region.bottom <= 1f && region.area > 0f)
@@ -137,7 +148,7 @@ class ScannerPipeline(
     fun currentTargetBox(): SignBox? = target.selectedBox
 
     private fun analyze(image: ImageProxy) {
-        if (closed || loading || snapshotFrozen || (!enableDetector && snapshotRequest == null) ||
+        if (closed || loading || snapshotFrozen || detectionPaused || (!enableDetector && snapshotRequest == null) ||
             (enableDetector && session == null) || !busy.compareAndSet(false, true)) {
             image.close()
             return
@@ -204,7 +215,7 @@ class ScannerPipeline(
                 recognizer.read(cropForOcr)
                     .addOnSuccessListener { result ->
                         if (!closed) mainHandler.post {
-                            if (!closed) listener.onText(callbackSession, callbackContext, targetId, captureElapsedMs, result.text)
+                            if (!closed && !detectionPaused) listener.onText(callbackSession, callbackContext, targetId, captureElapsedMs, result.text)
                         }
                     }
                     .addOnFailureListener {

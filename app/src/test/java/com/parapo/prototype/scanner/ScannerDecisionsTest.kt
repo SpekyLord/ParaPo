@@ -270,6 +270,14 @@ class ScannerDecisionsTest {
         assertEquals(id, target.selectedId) // counted as a miss, not an instant loss
     }
 
+    @Test fun pictureOfTheSelectedSignIsPaddedClampedAndSkippedWhenTiny() {
+        assertEquals(listOf(70, 94, 260, 52), paddedCropRect(SignBox(100f, 100f, 300f, 140f), 1000, 1000)!!.toList()) // 15% of 200x40 each side
+        assertEquals(listOf(0, 0, 23, 11), paddedCropRect(SignBox(0f, 0f, 20f, 10f), 1000, 1000)!!.toList()) // clamped at the corner
+        assertEquals(listOf(900, 950, 100, 50), paddedCropRect(SignBox(900f, 950f, 1100f, 1100f), 1000, 1000, 0f)!!.toList()) // clipped at the edge
+        assertNull(paddedCropRect(SignBox(10f, 10f, 14f, 14f), 1000, 1000)) // too small to show
+        assertNull(paddedCropRect(SignBox(2000f, 2000f, 2100f, 2100f), 1000, 1000)) // outside the frame
+    }
+
     @Test fun readingsSlowerThanOneSecondStillAgreeAndStayVisibleForThreeSeconds() {
         val tracker = TemporalDecisionTracker()
         val decision = ScannerDecision(DecisionKind.CONFIRM_DIRECTION, "R3", "Route 3")

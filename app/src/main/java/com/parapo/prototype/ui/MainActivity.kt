@@ -67,6 +67,8 @@ import com.parapo.prototype.scanner.ScannerPipeline
 import com.parapo.prototype.scanner.ScannerSettings
 import com.parapo.prototype.scanner.SignBox
 import com.parapo.prototype.scanner.TemporalDecisionTracker
+import com.parapo.prototype.scanner.paddedCropRect
+import com.parapo.prototype.scanner.toPreviewBox
 
 class MainActivity : ComponentActivity(), ScannerPipeline.Listener {
     private val backNavigationCallback = OnBackInvokedCallback { handleBackNavigation() }
@@ -783,7 +785,8 @@ class MainActivity : ComponentActivity(), ScannerPipeline.Listener {
                 actions.addView(button("Read aligned sign") { readAlignedScanner() }.apply { isEnabled = scannerBound && scannerPipeline != null })
             }
         } else if (scannerPipeline != null && scannerUnavailableReason == null) {
-            actions.addView(button("Select centered sign") { selectCenteredScannerTarget() })
+            if (snapshotBitmap != null) actions.addView(button("Scan again") { resumeDetectorScan() })
+            else actions.addView(button("Select centered sign") { selectCenteredScannerTarget() })
         }
         if (AUTOMATIC_RECOGNITION_CHECKED && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
             actions.addView(button(if (scannerUsesDetector) "Use aligned snapshot" else "Try checked sign detector") {
@@ -1048,6 +1051,34 @@ class MainActivity : ComponentActivity(), ScannerPipeline.Listener {
         scannerHandler.removeCallbacks(scannerExpiry)
     }
 
+    // An accepted live reading would expire in seconds, too fast to read the route. Keep a picture of the sign and the
+    // result on screen until "Scan again". If no picture can be taken, the live result is left as it was.
+    private fun freezeDetectorResult(text: String, decision: ScannerDecision) {
+        val box = scannerSelectedBox ?: return
+        val frame = scannerPreview?.bitmap ?: return
+        val view = toPreviewBox(box, scannerFrameWidth, scannerFrameHeight, frame.width, frame.height)
+        val rect = paddedCropRect(view, frame.width, frame.height) ?: return
+        val crop = Bitmap.createBitmap(frame, rect[0], rect[1], rect[2], rect[3])
+        scannerPipeline?.pauseDetection()
+        scannerHandler.removeCallbacks(scannerExpiry)
+        snapshotBitmap = crop
+        snapshotText = text
+        snapshotImage?.setImageBitmap(crop)
+        snapshotImage?.visibility = View.VISIBLE
+        scannerPreview?.visibility = View.INVISIBLE
+        scannerOverlay?.visibility = View.INVISIBLE
+        updateScannerStatus("Captured sign only — not a live vehicle\nML Kit: ${text.ifEmpty { "EMPTY" }}\n" + decisionDescription(decision), decisionColor(decision.kind))
+        renderScannerActions(decision)
+    }
+
+    private fun resumeDetectorScan() {
+        clearScannerEvidence()
+        clearFrozenSnapshot()
+        scannerPipeline?.resumeDetection()
+        updateScannerStatus("Select one detected sign.", Color.GRAY)
+        renderScannerActions(null)
+    }
+
     private fun resumeAlignedScanner() {
         clearScannerEvidence()
         clearFrozenSnapshot()
@@ -1133,6 +1164,7 @@ class MainActivity : ComponentActivity(), ScannerPipeline.Listener {
         frameHeight: Int,
     ) {
         if (screen != Screen.SCANNER || scannerPipeline == null || sessionId != scannerSessionId || contextKey != scannerContextKey) return
+        if (snapshotBitmap != null) return // frozen result: ignore frames that were already in flight
         analyzedFrameCount++
         scannerBoxes = boxes
         scannerFrameWidth = frameWidth
@@ -1202,6 +1234,7 @@ class MainActivity : ComponentActivity(), ScannerPipeline.Listener {
             renderScannerActions(decision)
             scannerHandler.removeCallbacks(scannerExpiry)
             if (!snapshot) scannerHandler.postDelayed(scannerExpiry, ScannerSettings().freshnessMs + 10)
+            if (!snapshot && scannerUsesDetector) freezeDetectorResult(text, decision)
         } else if (temporalTracker.current(captureElapsedMs) == null) {
             lastScannerDecision = null
             scannerHandler.removeCallbacks(scannerExpiry)
