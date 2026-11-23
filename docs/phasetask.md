@@ -404,3 +404,12 @@ See [bounded crop comparison and minimum-size fix](evidence/m4/ocr-2026-11-09.md
 One real input failure was fixed centrally: a 43×23 crop violated ML Kit's 32-pixel minimum. The shared reader now pads only missing canvas size, preserving original pixels and ownership. The actual crop now returns an explicit empty result without an API error. All 60 post-fix verification inputs processed without API errors; the change does not claim recovered text. Reader policy and actual input dimensions are recorded in diagnostics.
 
 The 32 Python tests, synthetic smoke, and all 27 isolated Tecno tests passed without skips. No detector retraining, dataset/split change, route-bundle change, upload, commit, or push occurred. Previously inspected test photos were disclosed as development evidence. The daylight readability/ownership/useful-window pilot, sustained scanner run, and three-detector comparison remain open; no broad acceptance checkbox is closed by this fix.
+
+
+### Indoor sustained detector and recovery check — 2026-11-09
+
+See [stability protocol, telemetry, and limits](evidence/m4/stability-2026-11-09.md). The isolated opt-in test completed 600,032ms of continuous live detection, then twenty aligned camera/OCR reads, five pause/resume cycles, and ten mode switches. Saved completion/failure markers and independent counter/state checks passed; the original host runner exit output was unavailable after chat continuation and is not claimed as a captured JUnit pass.
+
+Sampled process PSS had no rising trend in this interval (early/late medians 247.1/233.6 MiB), but late median accepted-analysis throughput was about 19% lower (2.32 to 1.88 FPS). Threads increased after repeated rebinds, so fixed resource use is not established. Android thermal status stayed 0 while reported battery temperature rose from 34°C to 42°C while charging; these observations do not isolate the slowdown's cause.
+
+NF-04/M4 lifecycle/runtime evidence is partial: the continuous detector target was unselected and OCR was exercised separately afterward. No new broad acceptance checkbox is closed. Current-frame progress, evidence clearing, and recovery reached the recorded checkpoints; continuous selected-target OCR, idle thread settling, exact capture-to-display latency, and roadside ownership/accuracy remain open. Next indoor work: profile the live analysis stages and investigate sustained-throughput loss. This adds a test harness and evidence notes, without new product controls or production behavior changes.
