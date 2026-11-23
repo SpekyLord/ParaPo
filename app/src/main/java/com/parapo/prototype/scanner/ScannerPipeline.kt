@@ -162,7 +162,7 @@ class ScannerPipeline(
         var selectedCrop: Bitmap? = null
         try {
             frame = uprightBitmap(image)
-            val detections = if (region == null) infer(frame) else emptyList()
+            val detections = if (region == null) suppressOverlappingDetections(infer(frame)) else emptyList()
             val boxes = detections.map(SignDetection::box)
             val frameWidth = frame.width
             val frameHeight = frame.height

@@ -74,6 +74,18 @@ class ScannerDecisionsTest {
         }
     }
 
+    // Exact phone OCR reads from the Garmino scanner test report (2026-11-23).
+    @Test fun phoneTestReportReads() {
+        for (text in listOf("UROCPU LOLO CTY", "03 UNGKA ILOILO CITY PROPER VIA CPU FWG872 LTFRBDOVH O95LO CLUTAND i",
+            "AUNGKA- LOILO GTY PROPERVIA CPU FVN 895 JARCPU")) {
+            assertEquals(text, RouteTextResolution.Found("R3"), ScannerDecisions.routeFromText(text, wordedCatalog))
+        }
+        // A license plate is not a route number: reading only the plate is "cannot read", not "outside coverage".
+        assertEquals(RouteTextResolution.Unreadable, ScannerDecisions.routeFromText("FAP 8899", wordedCatalog))
+        // Known limit: no route word survives this read, so it stays unreadable.
+        assertEquals(RouteTextResolution.Unreadable, ScannerDecisions.routeFromText("KKLAOEIROP ER VIA CRU", wordedCatalog))
+    }
+
     @Test fun fuzzyMatchingStaysConservative() {
         for (text in listOf("Jaro Plaza", "No readable route", "unreadable", "city proper", "cpu", "03UNGKA", "A03B", "03N", "")) {
             assertEquals(text, RouteTextResolution.Unreadable, ScannerDecisions.routeFromText(text, wordedCatalog))
@@ -193,6 +205,30 @@ class ScannerDecisionsTest {
         target.select(first)
         assertNull(target.associate(listOf(SignBox(10f, 10f, 100f, 80f), SignBox(11f, 10f, 101f, 80f))))
         assertNull(target.selectedId)
+    }
+
+    @Test fun overlappingBoxesOnOneSignCollapseSoTheTargetSurvives() {
+        // Report: "1-4 detected signs in 1 row" and the scanner resetting every second.
+        val line = listOf(
+            SignDetection(SignBox(100f, 100f, 300f, 140f), 0.80f),
+            SignDetection(SignBox(110f, 98f, 260f, 142f), 0.55f),   // same line, shorter
+            SignDetection(SignBox(150f, 105f, 290f, 135f), 0.40f),  // nested inside the first
+            SignDetection(SignBox(230f, 95f, 380f, 145f), 0.35f),   // sticks out to the right, overlaps the first
+        )
+        val kept = suppressOverlappingDetections(line)
+        assertEquals(listOf(line[0]), kept)
+        val target = SingleSignTarget()
+        target.select(SignBox(105f, 100f, 295f, 140f))
+        assertEquals(line[0].box, target.associate(kept.map { it.box }))
+        assertTrue(target.selectedId != null)
+        // Separate signs and non-overlapping neighbours are all kept, best score first.
+        val separate = listOf(
+            SignDetection(SignBox(10f, 10f, 100f, 50f), 0.5f),
+            SignDetection(SignBox(120f, 10f, 220f, 50f), 0.9f),
+            SignDetection(SignBox(10f, 200f, 100f, 240f), 0.3f),
+        )
+        assertEquals(listOf(separate[1], separate[0], separate[2]), suppressOverlappingDetections(separate))
+        assertEquals(emptyList<SignDetection>(), suppressOverlappingDetections(emptyList()))
     }
 
     @Test fun decoderHandlesBothOnnxLayoutsAndSuppressesDuplicateBoxes() {

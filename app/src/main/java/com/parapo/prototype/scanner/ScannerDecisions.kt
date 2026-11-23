@@ -93,6 +93,23 @@ fun decodeYoloOutput(
     }
 }
 
+// Live-scanner cleanup after decoding (the decoder's own NMS stays at 0.7 for desktop/phone parity): boxes that overlap a
+// better-scoring box by more than 10% IoU, or sit mostly (30%+) inside it, are the same sign drawn twice. Without this
+// they look "ambiguous" to SingleSignTarget (any overlap does) and wipe the target. Adjacent boxes that do not overlap are kept.
+fun suppressOverlappingDetections(detections: List<SignDetection>): List<SignDetection> {
+    val kept = mutableListOf<SignDetection>()
+    for (candidate in detections.sortedByDescending(SignDetection::score)) {
+        val duplicate = kept.any { other ->
+            val overlap = max(0f, min(candidate.box.right, other.box.right) - max(candidate.box.left, other.box.left)) *
+                max(0f, min(candidate.box.bottom, other.box.bottom) - max(candidate.box.top, other.box.top))
+            val smaller = min(candidate.box.area, other.box.area)
+            intersectionOverUnion(candidate.box, other.box) > 0.1f || (smaller > 0f && overlap / smaller > 0.3f)
+        }
+        if (!duplicate) kept += candidate
+    }
+    return kept
+}
+
 class SingleSignTarget {
     private var sequence = 0
     var selectedId: String? = null
@@ -170,7 +187,11 @@ object ScannerDecisions {
 
     fun normalizedCode(code: String): String = code.trimStart('0').ifEmpty { "0" }
 
-    fun routeFromText(text: String, catalog: RouteCatalog): RouteTextResolution {
+    // Philippine plates ("FAP 8899", "FWG872"): three capitals plus 3-4 digits. CPU is a route word, not a plate prefix.
+    private val licensePlate = Regex("\\b(?!CPU\\b)[A-Z]{3}\\s?\\d{3,4}\\b")
+
+    fun routeFromText(rawText: String, catalog: RouteCatalog): RouteTextResolution {
+        val text = rawText.replace(licensePlate, " ")
         val normalized = " ${normalizeText(text)} "
         val codes = printedCodes(text).map(::normalizedCode).toSet()
         val knownCodes = catalog.routes.flatMap { routeNumbers(listOf(it.name) + it.aliases) }
@@ -300,7 +321,7 @@ object ScannerDecisions {
                 val squashed = normalizeText(alias).replace(" ", "")
                 val aliasWords = normalizeText(alias).split(" ").filter { it.isNotEmpty() }
                 (squashed.length >= 5 && squashed.all { it.isLetter() } &&
-                    windows.any { it.length >= 4 && editDistance(it, squashed) <= minOf(2, squashed.length / 4) }) ||
+                    windows.any { it.length >= 4 && editDistance(it, squashed) <= minOf(2, (squashed.length + 1) / 4) }) ||
                     // Condensed fonts garble the words in between, so every word of a multi-word alias may also match anywhere.
                     (aliasWords.size >= 2 && aliasWords.all { w ->
                         w.length >= 3 && w.all { it.isLetter() } &&
