@@ -82,20 +82,20 @@ class RouteBundleStoreTest {
 
     @Test fun startupRecoversLastValidDatabaseIfCurrentFileIsDamaged() {
         val store = RouteBundleStore(context)
-        assertEquals(BundleReplaceResult.Installed, store.replaceBundle(bundle("test-1", date = "2026-11-09")))
-        assertEquals(BundleReplaceResult.Installed, store.replaceBundle(bundle("test-2", date = "2026-11-10")))
+        assertEquals(BundleReplaceResult.Installed, store.replaceBundle(bundle("test-1", date = "2026-12-02")))
+        assertEquals(BundleReplaceResult.Installed, store.replaceBundle(bundle("test-2", date = "2026-12-03")))
         File(context.filesDir, "routes.sqlite").writeText("damaged")
         assertEquals("test-1", RouteBundleStore(context).load()?.info?.datasetVersion)
     }
 
     @Test fun newerRouteBundleUpdatesExistingInstallAndOlderBundleCannotRollItBack() {
         val store = RouteBundleStore(context)
-        assertEquals(BundleReplaceResult.Installed, store.replaceBundle(bundle("older-installed", date = "2026-11-09")))
-        assertEquals(BundleReplaceResult.Installed, store.replaceBundle(bundle("new-data", date = "2026-11-10")))
-        assertTrue(store.replaceBundle(bundle("old-apk", date = "2026-11-08")) is BundleReplaceResult.Rejected)
-        assertTrue(store.replaceBundle(bundle("same-day-different-data", date = "2026-11-10")) is BundleReplaceResult.Rejected)
-        assertTrue(store.replaceBundle(bundle("new-data", date = "2026-11-10", mutation = listOf("UPDATE locations SET latitude=10.2 WHERE id='SYN-A'"))) is BundleReplaceResult.Rejected)
-        assertEquals(BundleReplaceResult.Unchanged, store.replaceBundle(bundle("new-data", date = "2026-11-10")))
+        assertEquals(BundleReplaceResult.Installed, store.replaceBundle(bundle("older-installed", date = "2026-12-02")))
+        assertEquals(BundleReplaceResult.Installed, store.replaceBundle(bundle("new-data", date = "2026-12-03")))
+        assertTrue(store.replaceBundle(bundle("old-apk", date = "2026-12-01")) is BundleReplaceResult.Rejected)
+        assertTrue(store.replaceBundle(bundle("same-day-different-data", date = "2026-12-03")) is BundleReplaceResult.Rejected)
+        assertTrue(store.replaceBundle(bundle("new-data", date = "2026-12-03", mutation = listOf("UPDATE locations SET latitude=10.2 WHERE id='SYN-A'"))) is BundleReplaceResult.Rejected)
+        assertEquals(BundleReplaceResult.Unchanged, store.replaceBundle(bundle("new-data", date = "2026-12-03")))
         assertEquals("new-data", RouteBundleStore(context).load()?.info?.datasetVersion)
     }
 
@@ -105,7 +105,7 @@ class RouteBundleStoreTest {
         databaseBytes: ByteArray? = null,
         mutation: List<String> = emptyList(),
         duplicateSources: Boolean = false,
-        date: String = "2026-11-09",
+        date: String = "2026-12-02",
     ): InputStream {
         val sqlite = databaseBytes ?: validDatabase(version, mutation, date)
         val digest = sha256(sqlite)
@@ -125,7 +125,7 @@ class RouteBundleStoreTest {
         return ByteArrayInputStream(output.toByteArray())
     }
 
-    private fun validDatabase(version: String, mutation: List<String> = emptyList(), date: String = "2026-11-09"): ByteArray {
+    private fun validDatabase(version: String, mutation: List<String> = emptyList(), date: String = "2026-12-02"): ByteArray {
         val file = File(context.cacheDir, "${System.nanoTime()}.sqlite")
         val db = SQLiteDatabase.openOrCreateDatabase(file, null)
         try {
