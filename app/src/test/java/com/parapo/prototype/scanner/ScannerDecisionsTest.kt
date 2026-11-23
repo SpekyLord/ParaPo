@@ -41,6 +41,60 @@ class ScannerDecisionsTest {
         )
     }
 
+    // Mirrors the real catalog's number-free aliases (data/iloilo-jaro-wvsu.json).
+    private val wordedCatalog = catalog.copy(routes = listOf(
+        Route("R3", "Route 3 — Ungka to City Proper via CPU", listOf("Ungka CPU", "Ungka-CPU jeep", "Jaro CPU", "Route 3")),
+        Route("R10", "Route 10 — Buntatala/Tagbak to City Proper", listOf("Jaro Liko", "Jaro Liko jeep", "Route 10", "Tagbak")),
+    ))
+
+    @Test fun closeMisreadsOfRouteWordingStillResolveTheRoute() {
+        for (text in listOf("UKA CPU", "ungka cpv", "UNGKA  CPU", "Ungka-CPU", "unka cpu jeep")) {
+            assertEquals(text, RouteTextResolution.Found("R3"), ScannerDecisions.routeFromText(text, wordedCatalog))
+        }
+        for (text in listOf("jaro lko", "JARO LIKO", "tagbac", "TAGBAK TERM")) {
+            assertEquals(text, RouteTextResolution.Found("R10"), ScannerDecisions.routeFromText(text, wordedCatalog))
+        }
+        assertEquals(RouteTextResolution.Ambiguous(setOf("R3", "R10")), ScannerDecisions.routeFromText("uka cpu tagbac", wordedCatalog))
+        // An exact alias wins over a fuzzy one; fuzzy only runs when nothing matched exactly.
+        assertEquals(RouteTextResolution.Found("R10"), ScannerDecisions.routeFromText("uka cpu tagbak", wordedCatalog))
+    }
+
+    @Test fun garbledCondensedFontReadsStillResolveTheRoute() {
+        // Phone read of the Route 3 side sign: words merged and "VIA CPU" garbled to "VIL CRU".
+        assertEquals(RouteTextResolution.Found("R3"), ScannerDecisions.routeFromText("UNGKA-HLOILOCITPROPER VIL CRU", wordedCatalog))
+        // The sign's own wording, read correctly but without the printed number, used to fail too.
+        assertEquals(RouteTextResolution.Found("R3"), ScannerDecisions.routeFromText("UNGKA-ILOILO CITY PROPER VIA CPU", wordedCatalog))
+        // Phone reads of other Route 3 signs: "JARO CPU" is also Route 3, and "UNGKA" glued to the next word.
+        for (text in listOf("JaRO CPU ROILO CITY", "JARO CPU ILOILO CITY", "CPU UNCKATCSL 1LOILO CITY")) {
+            assertEquals(text, RouteTextResolution.Found("R3"), ScannerDecisions.routeFromText(text, wordedCatalog))
+        }
+        // One matching word is not enough: other jeepney signs share "Jaro", "CPU" and "Ungka" individually.
+        for (text in listOf("UNGKA LIKO", "JARO PLAZA", "ILOILO CITY PROPER VIA")) {
+            assertEquals(text, RouteTextResolution.Unreadable, ScannerDecisions.routeFromText(text, wordedCatalog))
+        }
+    }
+
+    @Test fun fuzzyMatchingStaysConservative() {
+        for (text in listOf("Jaro Plaza", "No readable route", "unreadable", "city proper", "cpu", "03UNGKA", "A03B", "03N", "")) {
+            assertEquals(text, RouteTextResolution.Unreadable, ScannerDecisions.routeFromText(text, wordedCatalog))
+        }
+        // A printed number that is not a supported route is never overridden by similar words.
+        assertEquals(RouteTextResolution.Unsupported, ScannerDecisions.routeFromText("UKA CPU 13", wordedCatalog))
+        assertEquals(RouteTextResolution.Found("R3"), ScannerDecisions.routeFromText("03 UKA CPU", wordedCatalog))
+    }
+
+    @Test fun strayOneDigitNumbersDoNotCancelAClearRouteWording() {
+        // The phone screenshot case: the crop also caught a browser tab count.
+        val screen = "s got DESTROYED- X G UNGKA CPU (1) Messenger | Facel"
+        assertEquals(RouteTextResolution.Found("R3"), ScannerDecisions.routeFromText(screen, wordedCatalog))
+        assertEquals(RouteTextResolution.Found("R3"), ScannerDecisions.routeFromText("G UKA CPU (1) Messenger", wordedCatalog))
+        assertEquals(RouteTextResolution.Found("R10"), ScannerDecisions.routeFromText("Tagbak 1 2", wordedCatalog))
+        // Real conflicts stay uncertain: labelled, zero-padded, multi-digit, or beside a supported code.
+        for (text in listOf("Route 7 Tagbak", "R 7 Tagbak", "07 Tagbak", "13 Tagbak", "UNGKA CPU 13", "03 7", "Ungka CPU 3 7")) {
+            assertTrue(text, ScannerDecisions.routeFromText(text, wordedCatalog) is RouteTextResolution.Ambiguous)
+        }
+    }
+
     @Test fun routeCodesAndAliasesUseWholeBoundariesAcrossCatalog() {
         assertEquals(RouteTextResolution.Found("R3"), ScannerDecisions.routeFromText("Route 3 toward WVSU", catalog))
         assertEquals(RouteTextResolution.Found("R10"), ScannerDecisions.routeFromText("R10 / Toward City Proper", catalog))

@@ -103,7 +103,7 @@ Editable catalog source: `data/iloilo-jaro-wvsu.json`. Rebuild the packaged SQLi
 python tools/build_route_bundle.py
 ```
 
-Current dataset: `iloilo-jaro-wvsu-2026-11-08` (four directional patterns). On app startup, the validated packaged bundle upgrades an older installed catalog through `RouteBundleStore.replaceBundle`; an older bundle cannot replace newer data, and a failed update retains the last valid catalog.
+Current dataset: `iloilo-jaro-wvsu-2026-11-23` (four directional patterns). On app startup, the validated packaged bundle upgrades an older installed catalog through `RouteBundleStore.replaceBundle`; an older bundle cannot replace newer data, and a failed update retains the last valid catalog.
 
 ## Recognition experiment
 

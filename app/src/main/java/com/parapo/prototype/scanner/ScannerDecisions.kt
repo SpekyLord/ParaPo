@@ -173,16 +173,24 @@ object ScannerDecisions {
     fun routeFromText(text: String, catalog: RouteCatalog): RouteTextResolution {
         val normalized = " ${normalizeText(text)} "
         val codes = printedCodes(text).map(::normalizedCode).toSet()
-        val matches = catalog.routes.filter { route ->
+        val knownCodes = catalog.routes.flatMap { routeNumbers(listOf(it.name) + it.aliases) }
+            .map(::normalizedCode).toSet()
+        // A lone one-digit number (e.g. a "(1)" browser-tab count) is not a route code, unless it is labelled
+        // ("Route 7", "R7") or printed beside a supported code. Zero-padded ("07") and multi-digit ("13") numbers still count.
+        val strayCodes = if (codes.any { it in knownCodes }) emptySet() else printedCodes(text)
+            .filter { it.length == 1 && !Regex("(?<![a-z0-9])(?:route|r)\\s*$it(?![a-z0-9])").containsMatchIn(normalized) }
+            .map(::normalizedCode).toSet()
+        val realCodes = codes - strayCodes
+        val exactMatches = catalog.routes.filter { route ->
             val aliases = listOf(route.name) + route.aliases
             aliases.any { alias ->
                 val normalizedAlias = normalizeText(alias)
                 normalizedAlias.isNotEmpty() && normalized.contains(" $normalizedAlias ")
             } || routeNumbers(aliases).any { normalizedCode(it) in codes }
         }.map { it.id }.toSet()
-        val knownCodes = catalog.routes.flatMap { routeNumbers(listOf(it.name) + it.aliases) }
-            .map(::normalizedCode).toSet()
-        if (matches.isNotEmpty() && codes.any { it !in knownCodes }) return RouteTextResolution.Ambiguous(matches)
+        // Misread text with no printed number may still be close enough to a route's wording ("UKA CPU").
+        val matches = if (exactMatches.isEmpty() && realCodes.isEmpty()) fuzzyRoutes(normalized, catalog) else exactMatches
+        if (matches.isNotEmpty() && realCodes.any { it !in knownCodes }) return RouteTextResolution.Ambiguous(matches)
         return when (matches.size) {
             1 -> RouteTextResolution.Found(matches.first())
             in 2..Int.MAX_VALUE -> RouteTextResolution.Ambiguous(matches)
@@ -271,6 +279,51 @@ object ScannerDecisions {
             DecisionKind.MATCH
         } else DecisionKind.NO_MATCH
         return ScannerDecision(kind, routeId, route.name, pattern.id, pattern.direction, source)
+    }
+
+    // Routes whose wording is within a couple of typos of consecutive observed words. Number-free aliases only,
+    // and purely alphabetic observed words, so codes like "03UNGKA" or "A03B" keep their conservative outcomes.
+    // shortcut: plain edit distance over spaces-removed letters; upgrade if real OCR needs word-level scoring.
+    private fun fuzzyRoutes(normalizedText: String, catalog: RouteCatalog): Set<String> {
+        val words = normalizedText.trim().split(" ").filter { it.isNotEmpty() }
+        val windows = mutableSetOf<String>()
+        for (start in words.indices) {
+            for (end in start until minOf(words.size, start + 4)) {
+                val parts = words.subList(start, end + 1)
+                if (parts.any { word -> word.any { !it.isLetter() } }) break
+                windows += parts.joinToString("")
+            }
+        }
+        val observedWords = words.filter { word -> word.all { it.isLetter() } }
+        return catalog.routes.filter { route ->
+            (listOf(route.name) + route.aliases).any { alias ->
+                val squashed = normalizeText(alias).replace(" ", "")
+                val aliasWords = normalizeText(alias).split(" ").filter { it.isNotEmpty() }
+                (squashed.length >= 5 && squashed.all { it.isLetter() } &&
+                    windows.any { it.length >= 4 && editDistance(it, squashed) <= minOf(2, squashed.length / 4) }) ||
+                    // Condensed fonts garble the words in between, so every word of a multi-word alias may also match anywhere.
+                    (aliasWords.size >= 2 && aliasWords.all { w ->
+                        w.length >= 3 && w.all { it.isLetter() } &&
+                            observedWords.any { o ->
+                                editDistance(o, w) <= (if (w.length >= 8) 2 else 1) ||
+                                    // "UNGKA" glued to the next word ("UNCKATCSL"): accept a route word at the start of a longer one.
+                                    (w.length >= 5 && o.length > w.length && editDistance(o.take(w.length), w) <= 1)
+                            }
+                    })
+            }
+        }.map { it.id }.toSet()
+    }
+
+    private fun editDistance(a: String, b: String): Int {
+        var previous = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) {
+            val current = IntArray(b.length + 1).also { it[0] = i }
+            for (j in 1..b.length) {
+                current[j] = minOf(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1)
+            }
+            previous = current
+        }
+        return previous[b.length]
     }
 
     private fun routeNumbers(aliases: List<String>): Set<String> = aliases.flatMap { alias ->
