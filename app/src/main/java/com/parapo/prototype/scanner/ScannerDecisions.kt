@@ -346,6 +346,8 @@ object ScannerDecisions {
             }
         }
         val observedWords = words.filter { word -> word.all { it.isLetter() } }
+        // Whole words as read, without digits stuck to them, for the single-distinctive-word rule below.
+        val pureWords = normalizedText.trim().split(" ").filter { w -> w.isNotEmpty() && w.all { it.isLetter() } }
         return catalog.routes.filter { route ->
             (listOf(route.name) + route.aliases).any { alias ->
                 val squashed = normalizeText(alias).replace(" ", "")
@@ -361,8 +363,22 @@ object ScannerDecisions {
                                     (w.length >= 5 && o.length > w.length && editDistance(o.take(w.length), w) <= 1)
                             }
                     })
+            } || distinctiveWords(route, catalog).any { w ->
+                // One close hit on a word only this route uses is enough: 5+ letters allow a typo (8+ allow two),
+                // 4-letter words must match exactly so "LIKE" never becomes "LIKO".
+                pureWords.any { o ->
+                    editDistance(o, w) <= (if (w.length >= 8) 2 else if (w.length >= 5) 1 else 0) ||
+                        (w.length >= 5 && o.length > w.length && editDistance(o.take(w.length), w) <= 1)
+                }
             }
         }.map { it.id }.toSet()
+    }
+
+    // Alphabetic words (4+ letters) of a route's name and aliases that no other route uses: "ungka", "tagbak", "liko"...
+    private fun distinctiveWords(route: com.parapo.prototype.data.Route, catalog: RouteCatalog): Set<String> {
+        fun vocabulary(r: com.parapo.prototype.data.Route) = (listOf(r.name) + r.aliases)
+            .flatMap { normalizeText(it).split(" ") }.filter { it.length >= 4 && it.all(Char::isLetter) }.toSet()
+        return vocabulary(route) - catalog.routes.filter { it.id != route.id }.flatMap(::vocabulary).toSet()
     }
 
     private fun editDistance(a: String, b: String): Int {

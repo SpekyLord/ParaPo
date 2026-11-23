@@ -69,7 +69,22 @@ class ScannerDecisionsTest {
             assertEquals(text, RouteTextResolution.Found("R3"), ScannerDecisions.routeFromText(text, wordedCatalog))
         }
         // One matching word is not enough: other jeepney signs share "Jaro", "CPU" and "Ungka" individually.
-        for (text in listOf("UNGKA LIKO", "JARO PLAZA", "ILOILO CITY PROPER VIA")) {
+        for (text in listOf("JARO PLAZA", "ILOILO CITY PROPER VIA", "LIKE US ON FACEBOOK")) {
+            assertEquals(text, RouteTextResolution.Unreadable, ScannerDecisions.routeFromText(text, wordedCatalog))
+        }
+        // Words from both routes are uncertain, not guessed.
+        assertEquals(RouteTextResolution.Ambiguous(setOf("R3", "R10")), ScannerDecisions.routeFromText("UNGKA LIKO", wordedCatalog))
+    }
+
+    @Test fun oneCloseWordOnlyOneRouteUsesIsEnoughToAssignIt() {
+        for (text in listOf("UNGKA", "ungkq", "UNKA ILOILO", "UNCKATCSL", "XX UNGKA XX", "UNGKA-ILOILO")) {
+            assertEquals(text, RouteTextResolution.Found("R3"), ScannerDecisions.routeFromText(text, wordedCatalog))
+        }
+        for (text in listOf("BUNTATALA", "BUNTATALA TERMINAL", "BUNTATAL", "TAGBAC", "LIKO")) {
+            assertEquals(text, RouteTextResolution.Found("R10"), ScannerDecisions.routeFromText(text, wordedCatalog))
+        }
+        // Shared words (Jaro, City, Proper, Jeep) and short look-alikes never decide a route alone.
+        for (text in listOf("JARO", "CITY PROPER JEEP", "LIKE", "03UNGKA")) {
             assertEquals(text, RouteTextResolution.Unreadable, ScannerDecisions.routeFromText(text, wordedCatalog))
         }
     }
