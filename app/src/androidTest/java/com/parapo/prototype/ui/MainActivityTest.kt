@@ -309,6 +309,28 @@ class MainActivityTest {
         }
     }
 
+    @Test fun unsuccessfulCenteredSelectionClearsPreviousDecision() {
+        app.catalogLoader = { uiFixture() }
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                click(activity, "Explore")
+                click(activity, "Scan")
+                fun field(name: String) = MainActivity::class.java.getDeclaredField(name).apply { isAccessible = true }
+                (field("scannerPipeline").get(activity) as? com.parapo.prototype.scanner.ScannerPipeline)?.close()
+                val pipeline = com.parapo.prototype.scanner.ScannerPipeline(activity, activity)
+                field("scannerPipeline").set(activity, pipeline)
+                field("scannerTargetId").set(activity, pipeline.selectTarget(com.parapo.prototype.scanner.SignBox(10f, 10f, 20f, 20f)))
+                field("lastScannerDecision").set(activity, ScannerDecision(DecisionKind.MATCH))
+                field("scannerBoxes").set(activity, emptyList<com.parapo.prototype.scanner.SignBox>())
+                MainActivity::class.java.getDeclaredMethod("selectCenteredScannerTarget").apply { isAccessible = true }.invoke(activity)
+                assertEquals(null, field("scannerTargetId").get(activity))
+                assertEquals(null, field("lastScannerDecision").get(activity))
+                assertEquals(null, pipeline.currentTargetBox())
+                assertHasText(activity, "Move one sign into the center and try again.")
+            }
+        }
+    }
+
     @Test fun liveAlignedCaptureAndCheckedDetectorKeepPreviewAndReselectionAvailable() {
         app.catalogLoader = { uiFixture() }
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->

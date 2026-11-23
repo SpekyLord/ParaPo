@@ -962,7 +962,9 @@ class MainActivity : ComponentActivity(), ScannerPipeline.Listener {
         val pipeline = scannerPipeline ?: return
         val id = pipeline.selectNearestCenter(scannerBoxes, scannerFrameWidth, scannerFrameHeight)
         if (id == null) {
+            clearScannerEvidence()
             updateScannerStatus("Move one sign into the center and try again.", Color.GRAY)
+            renderScannerActions(null)
             return
         }
         scannerTargetId = id
