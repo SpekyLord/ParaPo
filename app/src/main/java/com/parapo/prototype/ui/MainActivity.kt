@@ -1222,6 +1222,12 @@ class MainActivity : ComponentActivity(), ScannerPipeline.Listener {
             text,
         )
         val snapshot = snapshotBitmap != null
+        if (!snapshot && scannerUsesDetector && decision.kind == DecisionKind.UNREADABLE) {
+            // An empty or garbled frame is not a result: keep reading instead of freezing on it or expiring the target.
+            updateScannerStatus("Reading sign — nothing readable yet, hold steady…", Color.DKGRAY)
+            renderScannerActions(null)
+            return
+        }
         if (snapshot) snapshotText = text
         if (snapshot || temporalTracker.observe(observationSession, observationContext, targetId, captureElapsedMs, decision)) {
             lastScannerDecision = decision

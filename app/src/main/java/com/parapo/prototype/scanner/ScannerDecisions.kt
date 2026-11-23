@@ -43,6 +43,13 @@ fun toPreviewBox(box: SignBox, frameWidth: Int, frameHeight: Int, viewWidth: Int
     )
 }
 
+// A detector box grown by a fraction of its size on each side; callers clip it to the frame. ML Kit reads text better with
+// real surrounding pixels than from a tight crop (the aligned read gets them for free).
+fun expandBox(box: SignBox, fraction: Float): SignBox = SignBox(
+    box.left - box.width * fraction, box.top - box.height * fraction,
+    box.right + box.width * fraction, box.bottom + box.height * fraction,
+)
+
 // Pixel rectangle (left, top, width, height) of a sign box plus context padding, clamped to the image; null if too small to show.
 fun paddedCropRect(box: SignBox, imageWidth: Int, imageHeight: Int, pad: Float = 0.15f): IntArray? {
     val left = (box.left - box.width * pad).toInt().coerceIn(0, imageWidth)

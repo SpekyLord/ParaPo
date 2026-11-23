@@ -192,7 +192,7 @@ class ScannerPipeline(
                     listener.onDetections(callbackSession, callbackContext, boxes, selectedBox, targetId, captureElapsedMs, frameWidth, frameHeight)
                 }
             }
-            selectedCrop = selectedBox?.let { crop(frame, it) }
+            selectedCrop = selectedBox?.let { crop(frame, if (region == null) expandBox(it, OCR_CONTEXT_FRACTION) else it) }
             frame.recycle()
             frame = null
             image.close()
@@ -371,6 +371,7 @@ class ScannerPipeline(
     }
 
     companion object {
+        const val OCR_CONTEXT_FRACTION = 0.15f
         const val MODEL_ASSET = "route-sign-yolov8n.onnx"
         const val MODEL_VERSION = "YOLOv8n M3 v10; experimental development model"
         const val RUNTIME_VERSION = "ONNX Runtime Android 1.31.1"

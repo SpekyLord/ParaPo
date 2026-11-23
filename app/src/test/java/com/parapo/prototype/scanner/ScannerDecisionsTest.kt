@@ -293,6 +293,13 @@ class ScannerDecisionsTest {
         assertEquals(id, target.selectedId) // counted as a miss, not an instant loss
     }
 
+    @Test fun ocrCropGetsRealSurroundingPixelsButStaysInsideTheFrame() {
+        val grown = expandBox(SignBox(100f, 100f, 300f, 140f), 0.15f)
+        assertEquals(SignBox(70f, 94f, 330f, 146f), grown)
+        // At the frame corner the grown box is clipped by the existing crop clipping, never past the image.
+        assertEquals(SignBox(0f, 0f, 23f, 11.5f), clipBox(expandBox(SignBox(0f, 0f, 20f, 10f), 0.15f), 1000f, 1000f))
+    }
+
     @Test fun pictureOfTheSelectedSignIsPaddedClampedAndSkippedWhenTiny() {
         assertEquals(listOf(70, 94, 260, 52), paddedCropRect(SignBox(100f, 100f, 300f, 140f), 1000, 1000)!!.toList()) // 15% of 200x40 each side
         assertEquals(listOf(0, 0, 23, 11), paddedCropRect(SignBox(0f, 0f, 20f, 10f), 1000, 1000)!!.toList()) // clamped at the corner
